@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TickChess</title>
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Kayıt gerektirmeyen, hızlı ve modern satranç saati.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{
+  --bg:#000;--pad:#0c0d10;--live:#1b2a5e;--glow:#4d7cff55;--fg:#f4f5f7;--muted:#7a808c;
+  --line:#ffffff1f;--sheet:#101217;--accent:#6b8cff;--accent-fg:#fff;--lost:#c23a4a;--low:#ffb340;
+  --font:ui-rounded,"SF Pro Rounded","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+}
+[data-theme=graphite]{--bg:#16181d;--pad:#20242b;--live:#34417a;--sheet:#1c1f26}
+[data-theme=contrast]{--bg:#000;--pad:#000;--live:#fff;--glow:transparent;--muted:#e6e6e6;--line:#fff;--accent:#ffe600;--accent-fg:#000;--lost:#f00;--low:#ffe600;--sheet:#000}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--font)}
+body{
+  display:grid;grid-template-rows:1fr auto 1fr;gap:.6rem;height:100dvh;
+  padding:max(.6rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) max(.6rem,env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left));
+  user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden;
+}
+button{font:inherit;color:inherit}
+
+/* Saat yüzeyleri */
+.pad{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;
+  border:1px solid var(--line);border-radius:32px;background:var(--pad);cursor:pointer;
+  transition:background .18s,box-shadow .18s,border-color .18s;
+}
+.pad.live{background:var(--live);border-color:transparent;box-shadow:0 0 0 1px var(--glow),0 12px 60px -12px var(--glow)}
+[data-theme=contrast] .pad.live{color:#000}
+.pad.lost{background:var(--lost);border-color:transparent;color:#fff}
+.pad.low .time{color:var(--low)}
+.pad:focus-visible,.gear:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.time{font-size:clamp(3.6rem,20vmin,13rem);font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1}
+.meta{font-size:.95rem;color:var(--muted);font-weight:500}
+.pad.live .meta{color:inherit;opacity:.75}
+
+/* Orta şerit */
+.strip{display:flex;align-items:center;justify-content:center;gap:.9rem;padding:.1rem 0}
+.brand{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.brand b{font-size:1.25rem;font-weight:700;letter-spacing:.01em}
+.brand small{font-size:.75rem;color:var(--muted);min-height:1em}
+.gear{
+  width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:transparent;
+  display:grid;place-items:center;cursor:pointer;color:var(--fg);
+}
+.gear svg{width:22px;height:22px}
+.gear:active{background:var(--line)}
+
+/* Ayarlar paneli */
+dialog{
+  margin:auto auto 0;width:min(100%,520px);max-height:92dvh;padding:0;border:1px solid var(--line);
+  border-radius:28px 28px 0 0;background:var(--sheet);color:var(--fg);font-family:var(--font);overflow:hidden;
+}
+dialog[open]{display:flex;flex-direction:column;animation:up .22s ease-out}
+dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+@media(min-width:700px){dialog{margin:auto;border-radius:28px}}
+.sh-head{display:flex;justify-content:space-between;align-items:center;padding:1.1rem 1.25rem .6rem}
+.sh-head h2{margin:0;font-size:1.2rem}
+.x{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;font-size:1.2rem;cursor:pointer}
+.sh-body{overflow:auto;padding:.25rem 1.25rem 1rem;display:grid;gap:1.1rem}
+.sec h3{margin:0 0 .5rem;font-size:.85rem;color:var(--muted);font-weight:600}
+.chips,.seg{display:flex;flex-wrap:wrap;gap:.5rem}
+.chip,.seg label{
+  min-height:44px;padding:0 .95rem;border-radius:999px;border:1px solid var(--line);background:transparent;
+  display:inline-flex;align-items:center;cursor:pointer;font-weight:500;
+}
+.chip[aria-pressed=true],.seg input:checked+span{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+.seg label{padding:0;overflow:hidden}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;min-height:44px;padding:0 .95rem;width:100%;height:100%}
+.seg input:focus-visible+span{outline:3px solid var(--accent);outline-offset:-3px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+.field label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:.25rem}
+.field input[type=number]{width:100%;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--pad);color:var(--fg);font:inherit;font-size:1.1rem;padding:0 .75rem}
+.row{display:flex;justify-content:space-between;align-items:center;min-height:48px;gap:1rem}
+.row small{display:block;color:var(--muted)}
+.sw{position:relative;width:52px;height:30px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .15s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input:checked+i{background:var(--accent)}
+.sw input:checked+i::after{transform:translateX(22px)}
+.sw input:focus-visible+i{outline:3px solid var(--accent);outline-offset:2px}
+.sh-foot{display:flex;gap:.6rem;padding:.9rem 1.25rem calc(.9rem + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.btn{flex:1;min-height:52px;border-radius:16px;border:1px solid var(--line);background:transparent;font-weight:600;cursor:pointer}
+.btn.main{background:var(--accent);color:var(--accent-fg);border-color:transparent;flex:1.4}
+
+/* Masaüstü yatay düzen: iki saat yan yana, ortada dikey şerit */
+@media(min-width:900px) and (orientation:landscape){
+  body{grid-template-rows:1fr;grid-template-columns:1fr auto 1fr}
+  .strip{flex-direction:column-reverse;padding:0 .4rem}
+  .brand b{writing-mode:vertical-rl;transform:rotate(180deg);font-size:1.5rem;letter-spacing:.12em;margin:.8rem 0}
+  .brand small{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-theme="night">
+
+<button class="pad" id="pb" aria-label="Siyah saat"><span class="time">00:00</span><span class="meta"></span></button>
+
+<div class="strip">
+  <button class="gear" id="gear" aria-label="Ayarlar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+  <div class="brand"><b>TickChess</b><small id="status">Hazır</small></div>
+</div>
+
+<button class="pad" id="pw" aria-label="Beyaz saat"><span class="time">00:00</span><span class="meta"></span></button>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <div class="sh-head"><h2 id="dlgTitle">Ayarlar</h2><button class="x" id="dClose" aria-label="Kapat">✕</button></div>
+  <div class="sh-body">
+    <section class="sec"><h3>Tempo</h3><div class="chips" id="chips"></div></section>
+
+    <section class="sec"><h3>Zamanlama modu</h3>
+      <div class="seg" id="modeSeg">
+        <label><input type="radio" name="mode" value="fischer"><span>Fischer</span></label>
+        <label><input type="radio" name="mode" value="bronstein"><span>Bronstein</span></label>
+        <label><input type="radio" name="mode" value="delay"><span>Gecikme</span></label>
+        <label><input type="radio" name="mode" value="none"><span>Eklemesiz</span></label>
+      </div>
+    </section>
+
+    <section class="sec"><h3>Süre (farklı girerseniz handikap olur)</h3>
+      <div class="grid">
+        <div class="field"><label for="fW">Beyaz, dk</label><input id="fW" type="number" min="0.1" step="0.1" inputmode="decimal"></div>
+        <div class="field"><label for="fB">Siyah, dk</label><input id="fB" type="number" min="0.1" step="0.1" inputmode="decimal"></div>
+        <div class="field"><label for="fI" id="lI">Ekleme, sn</label><input id="fI" type="number" min="0" step="1" inputmode="numeric"></div>
+      </div>
+      <div class="row"><div>Armageddon<small>Berabere kalırsa siyah kazanır</small></div><span class="sw"><input type="checkbox" id="fA"><i></i></span></div>
+    </section>
+
+    <section class="sec"><h3>Görünüm</h3>
+      <div class="seg" id="themeSeg">
+        <label><input type="radio" name="theme" value="night"><span>Gece (AMOLED)</span></label>
+        <label><input type="radio" name="theme" value="graphite"><span>Grafit</span></label>
+        <label><input type="radio" name="theme" value="contrast"><span>Yüksek kontrast</span></label>
+      </div>
+      <div class="row"><div>Üst saati ters çevir<small>Karşıdaki oyuncu için</small></div><span class="sw"><input type="checkbox" id="oFlip"><i></i></span></div>
+    </section>
+
+    <section class="sec"><h3>Ses ve dokunuş</h3>
+      <div class="row"><div>Saat tıklaması</div><span class="sw"><input type="checkbox" id="oSound"><i></i></span></div>
+      <div class="row"><div>Titreşim</div><span class="sw"><input type="checkbox" id="oVib"><i></i></span></div>
+      <div class="row"><div>Tam ekran</div><button class="btn" id="bFull" style="flex:none;min-height:44px;padding:0 1rem">Aç / kapat</button></div>
+    </section>
+
+    <section class="sec"><h3>Kısayollar</h3>
+      <div class="row"><div>Boşluk: sıra geç · P: duraklat · R: yeni oyun</div></div>
+    </section>
+  </div>
+  <div class="sh-foot">
+    <button class="btn" id="dResume">Devam et</button>
+    <button class="btn main" id="dApply">Yeni oyun başlat</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+/* ---------- Motor: kalan süre her zaman Date.now() farkından hesaplanır ---------- */
+const opp = s => s === 'w' ? 'b' : 'w';
+const PRESETS = [
+  ['bullet1','Bullet 1+0','none',1,0],['bullet2','Bullet 2+1','fischer',2,1],
+  ['blitz3','Blitz 3+2','fischer',3,2],['blitz5','Blitz 5+0','none',5,0],
+  ['rapid10','Rapid 10+5','fischer',10,5],['rapid15','Rapid 15+10','fischer',15,10],
+  ['classic','Klasik 90+30','fischer',90,30],['arma','Armageddon 5/4','none',5,0,4,true]
+].map(([id,name,mode,w,i,b,arma]) => ({id,name,mode,w,b:b ?? w,i,arma:!!arma}));
+
+const toTc = c => ({mode:c.mode, arma:c.arma, base:{w:c.w*60000,b:c.b*60000}, inc:{w:c.i*1000,b:c.i*1000}});
+const create = tc => ({tc, status:'idle', active:'w', rem:{...tc.base}, t0:0, frozen:null, loser:null, moves:[]});
+const elapsed = (s,now) => s.status==='paused' ? (s.frozen??0) : s.status==='running' ? Math.max(0,now-s.t0) : 0;
+const charged = (s,el) => s.tc.mode==='delay' ? Math.max(0,el-s.tc.inc[s.active]) : el;
+const remainingOf = (s,side,now) => (side!==s.active||s.status==='idle') ? s.rem[side] : Math.max(0,s.rem[side]-charged(s,elapsed(s,now)));
+function checkFlag(s,now){
+  if (s.status!=='running'||remainingOf(s,s.active,now)>0) return;
+  s.rem[s.active]=0; s.loser=s.active; s.status='flagged';
+}
+function press(s,side,now){
+  if (s.status==='idle'){ s.status='running'; s.active=opp(side); s.t0=now; return true; }
+  if (s.status!=='running'||side!==s.active) return false;
+  checkFlag(s,now); if (s.status==='flagged') return false;
+  const el=elapsed(s,now); let left=s.rem[side]-charged(s,el);
+  if (s.tc.mode==='fischer') left+=s.tc.inc[side];
+  if (s.tc.mode==='bronstein') left+=Math.min(s.tc.inc[side],el);
+  s.rem[side]=left; s.moves.push({side,spent:el,at:now}); s.active=opp(side); s.t0=now; return true;
+}
+function fmt(ms){
+  if (ms<20000){ const t=Math.floor(ms/100); return Math.floor(t/10)+'.'+(t%10); }
+  const T=Math.ceil(ms/1000),h=Math.floor(T/3600),m=Math.floor(T%3600/60),s=T%60,p=n=>String(n).padStart(2,'0');
+  return h ? h+':'+p(m)+':'+p(s) : p(m)+':'+p(s);
+}
+
+/* ---------- Kalıcı ayarlar ---------- */
+const $ = id => document.getElementById(id);
+const DEFAULTS = {preset:'blitz3', mode:'fischer', w:3, b:3, i:2, arma:false, theme:'night', flip:true, sound:true, vib:true};
+let cfg = {...DEFAULTS};
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('tickchess') || '{}')); } catch(e){}
+const save = () => { try { localStorage.setItem('tickchess', JSON.stringify(cfg)); } catch(e){} };
+
+let S = create(toTc(cfg)), raf = 0;
+const pads = {w:$('pw'), b:$('pb')};
+
+/* ---------- Çizim ---------- */
+function render(){
+  const now = Date.now(); checkFlag(S, now);
+  for (const side of ['w','b']){
+    const el=pads[side], ms=remainingOf(S,side,now), live=S.status==='running'&&S.active===side;
+    el.querySelector('.time').textContent = fmt(ms);
+    el.querySelector('.meta').textContent = S.moves.filter(m=>m.side===side).length+' hamle';
+    el.classList.toggle('live',live); el.classList.toggle('low',live&&ms<10000); el.classList.toggle('lost',S.loser===side);
+  }
+  pads.b.style.transform = cfg.flip ? 'rotate(180deg)' : '';
+  document.body.dataset.theme = cfg.theme;
+  $('status').textContent = {idle:'Hazır',running:'',paused:'Duraklatıldı',flagged:(S.loser==='w'?'Beyazın':'Siyahın')+' süresi bitti'}[S.status];
+  if (S.status==='running'){ if(!raf) raf=requestAnimationFrame(()=>{raf=0;render();}); }
+  else if (raf){ cancelAnimationFrame(raf); raf=0; }
+  syncWakeLock();
+}
+setInterval(()=>{ if(S.status==='running') render(); }, 250); // arka plan yedeği
+document.addEventListener('visibilitychange', render);
+
+/* ---------- Ses / titreşim ---------- */
+let actx;
+function tick(){
+  if (cfg.vib && navigator.vibrate) navigator.vibrate(15);
+  if (!cfg.sound) return;
+  try {
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type='square'; o.frequency.value=180;
+    g.gain.setValueAtTime(.15,actx.currentTime); g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.05);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+.06);
+  } catch(e){}
+}
+
+/* ---------- Dokunma: kenar payı yanlış basışları engeller ---------- */
+const SAFE = 0.08;
+function onPress(side){ if (press(S,side,Date.now())) tick(); render(); }
+for (const side of ['w','b']){
+  pads[side].addEventListener('pointerdown', e=>{
+    const r=e.currentTarget.getBoundingClientRect(), x=(e.clientX-r.left)/r.width, y=(e.clientY-r.top)/r.height;
+    if (x<SAFE||x>1-SAFE||y<SAFE||y>1-SAFE) return;
+    onPress(side);
+  });
+  pads[side].addEventListener('keydown', e=>e.preventDefault());
+}
+
+/* ---------- Wake Lock ---------- */
+let lock=null;
+async function syncWakeLock(){
+  try {
+    if (S.status==='running' && !lock && 'wakeLock' in navigator && document.visibilityState==='visible'){
+      lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>{lock=null;});
+    } else if (S.status!=='running' && lock){ await lock.release(); lock=null; }
+  } catch(e){ lock=null; }
+}
+
+/* ---------- Duraklat / devam ---------- */
+function pauseNow(){ if(S.status!=='running') return false; S.frozen=elapsed(S,Date.now()); S.status='paused'; return true; }
+function resumeNow(){ if(S.status!=='paused') return; const n=Date.now(); S.t0=n-(S.frozen??0); S.frozen=null; S.status='running'; }
+const toggle = () => { S.status==='running' ? pauseNow() : resumeNow(); render(); };
+
+/* ---------- Ayarlar paneli ---------- */
+const dlg = $('dlg'); let pausedByDialog = false;
+function fillForm(){
+  $('fW').value=cfg.w; $('fB').value=cfg.b; $('fI').value=cfg.i; $('fA').checked=cfg.arma;
+  document.querySelector(`input[name=mode][value=${cfg.mode}]`).checked=true;
+  document.querySelector(`input[name=theme][value=${cfg.theme}]`).checked=true;
+  $('oFlip').checked=cfg.flip; $('oSound').checked=cfg.sound; $('oVib').checked=cfg.vib;
+  document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed', c.dataset.id===cfg.preset));
+  $('lI').textContent = cfg.mode==='delay' ? 'Gecikme, sn' : 'Ekleme, sn';
+  $('fI').disabled = cfg.mode==='none';
+  $('dResume').style.display = (S.status==='paused'||S.status==='running') ? '' : 'none';
+}
+PRESETS.forEach(p=>{
+  const b=document.createElement('button'); b.className='chip'; b.type='button'; b.dataset.id=p.id; b.textContent=p.name;
+  b.onclick=()=>{ Object.assign(cfg,{preset:p.id,mode:p.mode,w:p.w,b:p.b,i:p.i,arma:p.arma}); fillForm(); };
+  $('chips').appendChild(b);
+});
+// Elle girilen değerler "özel" olur
+['fW','fB','fI'].forEach(id=>$(id).addEventListener('input',()=>{ cfg.preset='custom'; document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed','false')); }));
+$('fA').onchange=()=>{ cfg.preset='custom'; };
+document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{ cfg.mode=r.value; cfg.preset='custom'; fillForm(); });
+document.querySelectorAll('input[name=theme]').forEach(r=>r.onchange=()=>{ cfg.theme=r.value; save(); render(); });
+$('oFlip').onchange=e=>{ cfg.flip=e.target.checked; save(); render(); };
+$('oSound').onchange=e=>{ cfg.sound=e.target.checked; save(); };
+$('oVib').onchange=e=>{ cfg.vib=e.target.checked; save(); };
+$('bFull').onclick=()=>document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});
+
+function openSettings(){ pausedByDialog = pauseNow(); fillForm(); render(); dlg.showModal(); }
+$('gear').onclick = openSettings;
+$('dClose').onclick = () => dlg.close();
+$('dResume').onclick = () => dlg.close();
+dlg.addEventListener('close', () => { if (pausedByDialog && S.status==='paused') resumeNow(); pausedByDialog=false; render(); });
+dlg.addEventListener('click', e => { if (e.target===dlg) dlg.close(); });
+$('dApply').onclick = () => {
+  const num=(id,d,min)=>Math.max(min,parseFloat($(id).value)||d);
+  cfg.w=num('fW',5,.1); cfg.b=num('fB',5,.1); cfg.i=cfg.mode==='none'?0:num('fI',0,0); cfg.arma=$('fA').checked;
+  save(); pausedByDialog=false; S=create(toTc(cfg)); dlg.close();
+};
+
+/* ---------- Klavye ---------- */
+window.addEventListener('keydown', e=>{
+  if (dlg.open) return;
+  if (e.code==='Space'){ e.preventDefault(); if(!e.repeat) onPress(S.status==='idle'?'w':S.active); }
+  else if (e.code==='KeyP') toggle();
+  else if (e.code==='KeyR'){ S=create(toTc(cfg)); render(); }
+});
+
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
